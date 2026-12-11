@@ -269,7 +269,7 @@ class ViewController: GLKViewController, ARSessionDelegate, RTABMapObserver, UIP
         let notificationCenter = NotificationCenter.default
         notificationCenter.addObserver(self, selector: #selector(appMovedToBackground), name: UIApplication.willResignActiveNotification, object: nil)
         notificationCenter.addObserver(self, selector: #selector(appMovedToForeground), name: UIApplication.willEnterForegroundNotification, object: nil)
-        notificationCenter.addObserver(self, selector: #selector(defaultsChanged), name: UserDefaults.didChangeNotification, object: nil)
+        notificationCenter.addObserver(self, selector: #selector(defaultsChanged), name: UserDefaults.didChangeNotification, object: UserDefaults.standard)
         
         rtabmap!.addObserver(self)
         
@@ -1063,7 +1063,7 @@ class ViewController: GLKViewController, ARSessionDelegate, RTABMapObserver, UIP
                     UserDefaults.standard.reset()
                     self.registerSettingsBundle()
                     self.updateDisplayFromDefaults();
-                    notificationCenter.addObserver(self, selector: #selector(self.defaultsChanged), name: UserDefaults.didChangeNotification, object: nil)
+                    notificationCenter.addObserver(self, selector: #selector(self.defaultsChanged), name: UserDefaults.didChangeNotification, object: UserDefaults.standard)
                 }))
                 ac.addAction(UIAlertAction(title: "No", style: .cancel, handler: nil))
                 self.present(ac, animated: true)
