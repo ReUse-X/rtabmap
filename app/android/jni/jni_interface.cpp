@@ -774,7 +774,7 @@ Java_com_introlab_rtabmap_RTABMapLib_save(
 	{
 		std::string databasePathC;
 		GetJStringContent(env,databasePath,databasePathC);
-		return native(native_application)->save(databasePathC);
+		native(native_application)->save(databasePathC);
 	}
 	else
 	{

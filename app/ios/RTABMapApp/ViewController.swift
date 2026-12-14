@@ -1918,6 +1918,14 @@ class ViewController: GLKViewController, ARSessionDelegate, RTABMapObserver, UIP
             if textField.text != "" {
                 //Read TextFields text data
                 let fileName = textField.text!+".db"
+                if fileName.contains("/") || [self.RTABMAP_TMP_DB, "rtabmap.tmp.recovery.db"].contains(fileName.lowercased()) {
+                    // A name must stay in Documents, and must not be one of the scanner's own working files, which it
+                    // would erase.
+                    let refused = UIAlertController(title: "Name Not Allowed", message: String(format: "\"%@\" cannot be used as a scan name. Please choose another name.", textField.text!), preferredStyle: .alert)
+                    refused.addAction(UIAlertAction(title: "OK", style: .default) { _ in self.save() })
+                    self.present(refused, animated: true, completion: nil)
+                    return
+                }
                 let filePath = self.getDocumentDirectory().appendingPathComponent(fileName).path
                 if FileManager.default.fileExists(atPath: filePath) {
                     let alert = UIAlertController(title: "File Already Exists", message: "Do you want to overwrite the existing file?", preferredStyle: .alert)
@@ -1998,12 +2006,22 @@ class ViewController: GLKViewController, ARSessionDelegate, RTABMapObserver, UIP
         } catch {
             print("ManualPhotoStore.databaseWillMove failed: \(error)")
         }
+        var saved = false
         DispatchQueue.background(background: {
-            self.rtabmap?.save(databasePath: filePath); // save
+            saved = self.rtabmap?.save(databasePath: filePath) ?? false
         }, completion:{
             // main thread
             indicator.stopAnimating()
             indicator.removeFromSuperview()
+            
+            guard saved else {
+                // Nothing was written under the name: the scan stays where it was, unsaved, and nothing is removed.
+                let alert = UIAlertController(title: "Save Failed", message: String(format: "The scan could not be saved as \"%@\". It is kept, and can be saved again.", fileName), preferredStyle: .alert)
+                alert.addAction(UIAlertAction(title: "OK", style: .default, handler: nil))
+                self.present(alert, animated: true, completion: nil)
+                self.updateState(state: previousState)
+                return
+            }
             
             let previousName = self.openedDatabasePath?.lastPathComponent
             self.openedDatabasePath = URL(fileURLWithPath: filePath)
@@ -2026,13 +2044,6 @@ class ViewController: GLKViewController, ARSessionDelegate, RTABMapObserver, UIP
                 ScanFileChange(kind: .renamed, fileName: fileName, previousFileName: previousName).post()
             }
             ScanFileChange(kind: .saved, fileName: fileName).post()
-            do {
-                let tmpDatabase = self.getDocumentDirectory().appendingPathComponent(self.RTABMAP_TMP_DB)
-                try FileManager.default.removeItem(at: tmpDatabase)
-            }
-            catch {
-                print("Could not clear tmp database: \(error)")
-            }
             self.updateDatabases()
             self.updateState(state: self.mDataRecording ? .STATE_WELCOME : previousState)
         })

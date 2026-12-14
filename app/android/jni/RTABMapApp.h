@@ -160,7 +160,7 @@ class RTABMapApp : public UEventsHandler {
   void setGPS(const rtabmap::GPS & gps);
   void addEnvSensor(int type, float value);
 
-  void save(const std::string & databasePath);
+  bool save(const std::string & databasePath); // false when nothing was written to databasePath
   bool recover(const std::string & from, const std::string & to);
   void cancelProcessing();
   bool exportMesh(

@@ -53,6 +53,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <rtabmap/utilite/UStl.h>
 #include <rtabmap/utilite/UDirectory.h>
 #include <rtabmap/utilite/UFile.h>
+#include <sys/stat.h>
 #include <opencv2/opencv_modules.hpp>
 #include <rtabmap/core/util3d_surface.h>
 #include <rtabmap/utilite/UConversion.h>
@@ -3249,7 +3250,37 @@ void RTABMapApp::addEnvSensor(int type, float value)
 	}
 }
 
-void RTABMapApp::save(const std::string & databasePath)
+namespace {
+// What a save can change about the file at a path: a rename onto the path brings another file (another
+// number), a write into it changes its size or modification time.
+struct FileSnapshot
+{
+	bool exists = false;
+	unsigned long long number = 0;
+	long long size = 0;
+	long long modified = 0;
+	bool operator==(const FileSnapshot & other) const
+	{
+		return exists == other.exists && number == other.number && size == other.size && modified == other.modified;
+	}
+};
+
+FileSnapshot fileSnapshot(const std::string & path)
+{
+	FileSnapshot snapshot;
+	struct stat info;
+	if(stat(path.c_str(), &info) == 0)
+	{
+		snapshot.exists = true;
+		snapshot.number = info.st_ino;
+		snapshot.size = info.st_size;
+		snapshot.modified = info.st_mtime;
+	}
+	return snapshot;
+}
+}
+
+bool RTABMapApp::save(const std::string & databasePath)
 {
 	LOGI("Saving database to %s", databasePath.c_str());
 	rtabmapThread_->unregisterFromEventsManager();
@@ -3292,9 +3323,20 @@ void RTABMapApp::save(const std::string & databasePath)
 
 	std::map<int, rtabmap::Transform> poses = rtabmap_->getLocalOptimizedPoses();
     std::multimap<int, rtabmap::Link> links = rtabmap_->getLocalConstraints();
+	std::string openedPath = rtabmap_->getMemory()?rtabmap_->getMemory()->getDatabaseUrl():"";
+	FileSnapshot before = fileSnapshot(databasePath);
 	rtabmap_->close(true, databasePath);
-	rtabmap_->init(getRtabmapParameters(), dataRecorderMode_?"":databasePath);
-	if(dataRecorderMode_)
+	// Saved if the map is now in a file at the path: one is there, and it is not the file that was there
+	// before, unless the map was opened from that path. A database that could not be renamed to the path
+	// keeps the map and is opened again; opening the path would create an empty database there.
+	FileSnapshot after = fileSnapshot(databasePath);
+	bool saved = after.exists && (openedPath == databasePath || !(after == before));
+	if(!saved)
+	{
+		UERROR("The database was not saved to %s; it stays %s", databasePath.c_str(), openedPath.c_str());
+	}
+	rtabmap_->init(getRtabmapParameters(), saved?(dataRecorderMode_?"":databasePath):openedPath);
+	if(saved && dataRecorderMode_)
 	{
 		clearSceneOnNextRender_ = true;
 	}
@@ -3302,6 +3344,7 @@ void RTABMapApp::save(const std::string & databasePath)
     {
         rtabmap_->setOptimizedPoses(poses, links);
     }
+	return saved;
 }
 
 bool RTABMapApp::recover(const std::string & from, const std::string & to)

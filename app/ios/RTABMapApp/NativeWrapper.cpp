@@ -83,7 +83,7 @@ int openDatabaseNative(const void *object, const char * databasePath, bool datab
     }
 }
 
-void saveNative(const void *object, const char * databasePath)
+bool saveNative(const void *object, const char * databasePath)
 {
     if(object)
     {
@@ -93,6 +93,7 @@ void saveNative(const void *object, const char * databasePath)
     {
         UERROR("object is null!");
     }
+    return false;
 }
 
 bool recoverNative(const void *object, const char * from, const char * to)

@@ -138,9 +138,10 @@ class RTABMap {
         }
     }
     
-    func save(databasePath:String) {
-        databasePath.utf8CString.withUnsafeBufferPointer { buffer in
-            saveNative(native_rtabmap, databasePath)
+    /// False when the map could not be written to `databasePath`: it then stays in the database it was in.
+    func save(databasePath:String) -> Bool {
+        databasePath.utf8CString.withUnsafeBufferPointer { buffer -> Bool in
+            return saveNative(native_rtabmap, databasePath)
         }
     }
     
