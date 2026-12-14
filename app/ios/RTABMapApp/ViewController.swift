@@ -1259,7 +1259,7 @@ class ViewController: GLKViewController, ARSessionDelegate, RTABMapObserver, UIP
         DispatchQueue.main.async {
             // Present an alert informing about the error that has occurred.
             let alertController = UIAlertController(title: "The AR session failed.", message: errorMessage, preferredStyle: .alert)
-            let restartAction = UIAlertAction(title: "Restart Session", style: .default) { _ in
+            let restartAction = UIAlertAction(title: "Restart Session", style: .default) { [unowned alertController] _ in
                 alertController.dismiss(animated: true, completion: nil)
                 if let configuration = self.session.configuration {
                     self.session.run(configuration, options: [.resetSceneReconstruction, .resetTracking, .removeExistingAnchors])
@@ -1907,7 +1907,7 @@ class ViewController: GLKViewController, ARSessionDelegate, RTABMapObserver, UIP
         //Step : 1
         let alert = UIAlertController(title: "Save Scan", message: "RTAB-Map Database Name (*.db):", preferredStyle: .alert )
         //Step : 2
-        let save = UIAlertAction(title: "Save", style: .default) { (alertAction) in
+        let save = UIAlertAction(title: "Save", style: .default) { [unowned alert] (alertAction) in
             let textField = alert.textFields![0] as UITextField
             if textField.text != "" {
                 //Read TextFields text data
@@ -2401,7 +2401,7 @@ class ViewController: GLKViewController, ARSessionDelegate, RTABMapObserver, UIP
         //Step : 1
         let alert = UIAlertController(title: "Rename Scan", message: "RTAB-Map Database Name (*.db):", preferredStyle: .alert )
         //Step : 2
-        let rename = UIAlertAction(title: "Rename", style: .default) { (alertAction) in
+        let rename = UIAlertAction(title: "Rename", style: .default) { [unowned alert] (alertAction) in
             let textField = alert.textFields![0] as UITextField
             if textField.text != "" {
                 //Read TextFields text data
@@ -2479,7 +2479,7 @@ class ViewController: GLKViewController, ARSessionDelegate, RTABMapObserver, UIP
         //Step : 1
         let alert = UIAlertController(title: "Export Scan", message: "Model Name:", preferredStyle: .alert )
         //Step : 2
-        let save = UIAlertAction(title: "Ok", style: .default) { (alertAction) in
+        let save = UIAlertAction(title: "Ok", style: .default) { [unowned alert] (alertAction) in
             let textField = alert.textFields![0] as UITextField
             if textField.text != "" {
                 self.dismiss(animated: true)
