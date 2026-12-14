@@ -240,16 +240,26 @@ bool databaseRecovery(
 				progressState->callback(uFormat("Backup \"%s\" already exists, won't copy again.", UFile::getName(backupPath).c_str()));
 		}
 	}
-	else if(UFile::erase(databasePath) != 0)
-	{
-		if(errorMsg)
-			*errorMsg = uFormat("Failed remove original database file \"%s\". Is it opened by another app? The recovered database \"%s\" cannot be copied back to original name.", UFile::getName(databasePath).c_str(), UFile::getName(recoveryPath).c_str());
-		return false;
-	}
 
 	if(progressState)
 		progressState->callback(uFormat("Renaming \"%s\" to \"%s\"...", UFile::getName(recoveryPath).c_str(), UFile::getName(databasePath).c_str()));
-	if(UFile::rename(recoveryPath, databasePath) != 0)
+	// Where a rename replaces an existing file (POSIX), the recovered database takes the original's
+	// place in one step, so an interruption leaves one of them under the original name, never neither;
+	// if that rename fails, both are kept. Where it does not (Windows), the original has to be removed first.
+	bool renamed = UFile::rename(recoveryPath, databasePath) == 0;
+#ifdef _WIN32
+	if(!renamed && !keepCorruptedDatabase && UFile::exists(databasePath))
+	{
+		if(UFile::erase(databasePath) != 0)
+		{
+			if(errorMsg)
+				*errorMsg = uFormat("Failed remove original database file \"%s\". Is it opened by another app? The recovered database \"%s\" cannot be copied back to original name.", UFile::getName(databasePath).c_str(), UFile::getName(recoveryPath).c_str());
+			return false;
+		}
+		renamed = UFile::rename(recoveryPath, databasePath) == 0;
+	}
+#endif
+	if(!renamed)
 	{
 		if(errorMsg)
 			*errorMsg = uFormat("Failed renaming database file from \"%s\" to \"%s\". Is it opened by another app?", UFile::getName(recoveryPath).c_str(), UFile::getName(databasePath).c_str());
