@@ -1918,7 +1918,7 @@ class ViewController: GLKViewController, ARSessionDelegate, RTABMapObserver, UIP
             if textField.text != "" {
                 //Read TextFields text data
                 let fileName = textField.text!+".db"
-                if fileName.contains("/") || [self.RTABMAP_TMP_DB, "rtabmap.tmp.recovery.db"].contains(fileName.lowercased()) {
+                if !ScanFileName.isAllowedForScan(fileName) {
                     // A name must stay in Documents, and must not be one of the scanner's own working files, which it
                     // would erase.
                     let refused = UIAlertController(title: "Name Not Allowed", message: String(format: "\"%@\" cannot be used as a scan name. Please choose another name.", textField.text!), preferredStyle: .alert)
@@ -2462,6 +2462,14 @@ class ViewController: GLKViewController, ARSessionDelegate, RTABMapObserver, UIP
             if textField.text != "" {
                 //Read TextFields text data
                 let fileName = textField.text!+".db"
+                if !ScanFileName.isAllowedForScan(fileName) {
+                    // As when saving: the name must stay in Documents, and must not be one of the scanner's own working
+                    // files.
+                    let refused = UIAlertController(title: "Name Not Allowed", message: String(format: "\"%@\" cannot be used as a scan name. Please choose another name.", textField.text!), preferredStyle: .alert)
+                    refused.addAction(UIAlertAction(title: "OK", style: .default) { _ in self.rename(fileURL: fileURL) })
+                    self.present(refused, animated: true, completion: nil)
+                    return
+                }
                 let filePath = self.getDocumentDirectory().appendingPathComponent(fileName).path
                 if FileManager.default.fileExists(atPath: filePath) {
                     let alert = UIAlertController(title: "File Already Exists", message: "Do you want to overwrite the existing file?", preferredStyle: .alert)
@@ -2538,9 +2546,16 @@ class ViewController: GLKViewController, ARSessionDelegate, RTABMapObserver, UIP
         let save = UIAlertAction(title: "Ok", style: .default) { [unowned alert] (alertAction) in
             let textField = alert.textFields![0] as UITextField
             if textField.text != "" {
-                self.dismiss(animated: true)
                 //Read TextFields text data
                 let fileName = textField.text! + (self.exportOBJPLYButton.title(for: .normal)!.contains("LAZ") ? ".laz" : ".zip")
+                if !ScanFileName.isAllowed(fileName) {
+                    // The export is written into Documents under this name, and must stay there.
+                    let refused = UIAlertController(title: "Name Not Allowed", message: String(format: "\"%@\" cannot be used as a model name. Please choose another name.", textField.text!), preferredStyle: .alert)
+                    refused.addAction(UIAlertAction(title: "OK", style: .default) { _ in self.exportOBJPLY() })
+                    self.present(refused, animated: true, completion: nil)
+                    return
+                }
+                self.dismiss(animated: true)
                 let filePath = self.getDocumentDirectory().appendingPathComponent(fileName).path
                 if FileManager.default.fileExists(atPath: filePath) {
                     let alert = UIAlertController(title: "File Already Exists", message: "\(fileName) already exists, do you want to overwrite it?", preferredStyle: .alert)

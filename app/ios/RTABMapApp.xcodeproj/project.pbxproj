@@ -134,6 +134,7 @@
 		BB2611250000000000000005 /* ScannerHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB2611250000000000000006 /* ScannerHost.swift */; };
 		BB2611250000000000000001 /* SettingsDefaults.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB2611250000000000000002 /* SettingsDefaults.swift */; };
 		BB2611250000000000000003 /* ScanFileChange.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB2611250000000000000004 /* ScanFileChange.swift */; };
+		BB2612140000000000000001 /* ScanFileName.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB2612140000000000000002 /* ScanFileName.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -383,6 +384,7 @@
 		BB2611250000000000000006 /* ScannerHost.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = ScannerHost.swift; path = RTABMapApp/ScannerHost.swift; sourceTree = "<group>"; };
 		BB2611250000000000000002 /* SettingsDefaults.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = SettingsDefaults.swift; path = RTABMapApp/SettingsDefaults.swift; sourceTree = "<group>"; };
 		BB2611250000000000000004 /* ScanFileChange.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = ScanFileChange.swift; path = RTABMapApp/ScanFileChange.swift; sourceTree = "<group>"; };
+		BB2612140000000000000002 /* ScanFileName.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = ScanFileName.swift; path = RTABMapApp/ScanFileName.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -515,6 +517,7 @@
 				BB2611250000000000000006 /* ScannerHost.swift */,
 				BB2611250000000000000002 /* SettingsDefaults.swift */,
 				BB2611250000000000000004 /* ScanFileChange.swift */,
+				BB2612140000000000000002 /* ScanFileName.swift */,
 			);
 			name = RTABMapApp;
 			sourceTree = "<group>";
@@ -904,6 +907,7 @@
 				BB2611250000000000000005 /* ScannerHost.swift in Sources */,
 				BB2611250000000000000001 /* SettingsDefaults.swift in Sources */,
 				BB2611250000000000000003 /* ScanFileChange.swift in Sources */,
+				BB2612140000000000000001 /* ScanFileName.swift in Sources */,
 				4EFD0B9A259D501E00575D88 /* bounding_box.cpp in Sources */,
 				4EFD0F3A259D5D1500575D88 /* CameraMobile.cpp in Sources */,
 				4EFD0BA6259D501E00575D88 /* shaders.cpp in Sources */,
