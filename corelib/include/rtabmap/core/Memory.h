@@ -182,8 +182,10 @@ public:
 	 * @param ouputDatabasePath If non-empty, the database is copied to this path on close. If a
 	 *        database on disk was initially created/loaded on a different path, it will be updated with latest
 	 *        changes and renamed to the output path.
+	 * @return False if the database was to be saved and could not be written or renamed: what was
+	 *         only in memory is then lost, and the file keeps what it had. True otherwise.
 	 */
-	void close(bool databaseSaved = true, bool postInitClosingEvents = false, const std::string & ouputDatabasePath = "");
+	bool close(bool databaseSaved = true, bool postInitClosingEvents = false, const std::string & ouputDatabasePath = "");
 	/**
 	 * @brief Computes loop-closure likelihood of @p signature against a set of WM ids.
 	 *

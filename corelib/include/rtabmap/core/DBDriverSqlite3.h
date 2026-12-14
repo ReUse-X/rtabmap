@@ -191,7 +191,7 @@ protected:
 	/** @} */
 
 	virtual bool connectDatabaseQuery(const std::string & url, bool overwritten = false, bool readOnly = false);
-	virtual void disconnectDatabaseQuery(bool save = true, const std::string & outputUrl = "");
+	virtual bool disconnectDatabaseQuery(bool save = true, const std::string & outputUrl = "");
 	virtual bool isConnectedQuery() const;
 	virtual unsigned long getMemoryUsedQuery() const; // In bytes
 	virtual bool getDatabaseVersionQuery(std::string & version) const;

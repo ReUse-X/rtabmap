@@ -725,8 +725,9 @@ void Memory::saveFlannIndex(bool postInitClosingEvents)
 	}
 }
 
-void Memory::close(bool databaseSaved, bool postInitClosingEvents, const std::string & ouputDatabasePath)
+bool Memory::close(bool databaseSaved, bool postInitClosingEvents, const std::string & ouputDatabasePath)
 {
+	bool saved = true;
 	UINFO("databaseSaved=%d, postInitClosingEvents=%d", databaseSaved?1:0, postInitClosingEvents?1:0);
 	if(postInitClosingEvents) UEventsManager::post(new RtabmapEventInit(RtabmapEventInit::kClosing));
 
@@ -788,7 +789,7 @@ void Memory::close(bool databaseSaved, bool postInitClosingEvents, const std::st
 			_dbDriver->emptyTrashes();
 			if(postInitClosingEvents) UEventsManager::post(new RtabmapEventInit("Saving memory, done!"));
 			if(postInitClosingEvents) UEventsManager::post(new RtabmapEventInit(uFormat("Closing database \"%s\"...", _dbDriver->getUrl().c_str())));
-			_dbDriver->closeConnection(true, ouputDatabasePath);
+			saved = _dbDriver->closeConnection(true, ouputDatabasePath);
 			delete _dbDriver;
 			_dbDriver = 0;
 			if(postInitClosingEvents) UEventsManager::post(new RtabmapEventInit("Closing database, done!"));
@@ -799,6 +800,7 @@ void Memory::close(bool databaseSaved, bool postInitClosingEvents, const std::st
 		}
 	}
 	if(postInitClosingEvents) UEventsManager::post(new RtabmapEventInit(RtabmapEventInit::kClosed));
+	return saved;
 }
 
 Memory::~Memory()

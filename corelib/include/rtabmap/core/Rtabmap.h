@@ -290,8 +290,10 @@ public:
 	 *                      close. If a database on disk was initially created/loaded on
 	 *                      a different path, it will be updated with the latest changes
 	 *                      and renamed to the output path.
+	 * @return False if the database was to be saved and could not be written or renamed
+	 *         (see @ref Memory::close()). True otherwise.
 	 */
-	void close(bool databaseSaved = true, const std::string & ouputDatabasePath = "");
+	bool close(bool databaseSaved = true, const std::string & ouputDatabasePath = "");
 
 	/** @return Working directory used for dumps, log files and temporary outputs. */
 	const std::string & getWorkingDir() const {return _wDir;}

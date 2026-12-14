@@ -4657,7 +4657,15 @@ void MainWindow::processRtabmapEventInit(int status, const QString & info)
 		{
 			if(!_newDatabasePath.isEmpty())
 			{
-				if(!_newDatabasePathOutput.isEmpty())
+				if(!_newDatabasePathOutput.isEmpty() && !QFile::exists(_newDatabasePath))
+				{
+					// The database could not be saved (the log says why): nothing would take the output's place.
+					std::string msg = uFormat("The database could not be saved. \"%s\" is unchanged.",
+							_newDatabasePathOutput.toStdString().c_str());
+					UERROR("%s", msg.c_str());
+					QMessageBox::critical(this, tr("Closing failed!"), QString(msg.c_str()));
+				}
+				else if(!_newDatabasePathOutput.isEmpty())
 				{
 					bool removed = true;
 					if(QFile::exists(_newDatabasePathOutput))

@@ -45,10 +45,26 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 
 #include <set>
+#include <cerrno>
+#include <sys/stat.h>
 
 #include "rtabmap/utilite/UtiLite.h"
 
 namespace rtabmap {
+
+namespace {
+// Only a definite "no such file" counts: a path that cannot be looked at may hold something.
+bool nothingAt(const std::string & path)
+{
+	struct stat info;
+	return stat(path.c_str(), &info) != 0 && errno == ENOENT;
+}
+bool isRegularFile(const std::string & path)
+{
+	struct stat info;
+	return stat(path.c_str(), &info) == 0 && (info.st_mode & S_IFMT) == S_IFREG;
+}
+}
 
 DBDriverSqlite3::DBDriverSqlite3(const ParametersMap & parameters) :
 	DBDriver(parameters),
@@ -448,9 +464,10 @@ bool DBDriverSqlite3::connectDatabaseQuery(const std::string & url, bool overwri
 
 	return true;
 }
-void DBDriverSqlite3::disconnectDatabaseQuery(bool save, const std::string & outputUrl)
+bool DBDriverSqlite3::disconnectDatabaseQuery(bool save, const std::string & outputUrl)
 {
 	UDEBUG("");
+	bool saved = true;
 	if(_ppDb)
 	{
 		int rc = SQLITE_OK;
@@ -478,13 +495,33 @@ void DBDriverSqlite3::disconnectDatabaseQuery(bool save, const std::string & out
 			{
 				UWARN("Database was initialized with an empty url (in memory). To save it, "
 						"the output url should not be empty. The database is thus closed without being saved!");
+				saved = false;
 			}
 			else
 			{
 				UINFO("Saving database to %s ...",  outputFile.c_str());
+				bool nothingThere = nothingAt(outputFile);
 				rc = loadOrSaveDb(_ppDb, outputFile, 1); // Save memory to file
-				UASSERT_MSG(rc == SQLITE_OK, uFormat("DB error (%s), could not save \"%s\": %s. Make sure that your user has write " 
-					"permission on the target directory (you may have to change the working directory). ", _version.c_str(), outputFile.c_str(), sqlite3_errmsg(_ppDb)).c_str());
+				if(rc != SQLITE_OK)
+				{
+					// A failed write is rolled back: a file that was there keeps what it had. One that the
+					// write created holds nothing of the database and is removed, with its journal.
+					UERROR("DB error (%s), could not save \"%s\": %s. Make sure that your user has write "
+						"permission on the target directory (you may have to change the working directory). "
+						"The database is closed without being saved.", _version.c_str(), outputFile.c_str(), sqlite3_errstr(rc));
+					if(nothingThere && isRegularFile(outputFile))
+					{
+						if(UFile::erase(outputFile) != 0)
+						{
+							UERROR("Could not remove \"%s\", which the failed save created.", outputFile.c_str());
+						}
+						else if(isRegularFile(outputFile + "-journal"))
+						{
+							UFile::erase(outputFile + "-journal");
+						}
+					}
+					saved = false;
+				}
 				ULOGGER_DEBUG("Saving DB time = %fs", timer.ticks());
 			}
 		}
@@ -502,10 +539,12 @@ void DBDriverSqlite3::disconnectDatabaseQuery(bool save, const std::string & out
 			if(UFile::rename(this->getUrl(), outputUrl) != 0)
 			{
 				UERROR("Failed to rename just closed db %s to %s", this->getUrl().c_str(), outputUrl.c_str());
+				saved = false;
 			}
 		}
 		UINFO("Disconnected database %s!", this->getUrl().c_str());
 	}
+	return saved;
 }
 
 bool DBDriverSqlite3::isConnectedQuery() const

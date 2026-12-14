@@ -240,8 +240,12 @@ public:
 	 * @{*/
 	/** @brief Open or create the database at @p url (empty @p url uses an in-memory database). */
 	bool openConnection(const std::string & url, bool overwritten = false, bool readOnly = false);
-	/** @brief Close the connection; optionally flush trashes and save in-memory DB to @p outputUrl. */
-	void closeConnection(bool save = true, const std::string & outputUrl = "");
+	/**
+	 * @brief Close the connection; optionally flush trashes and save in-memory DB to @p outputUrl.
+	 * @return False if @p save was requested and the database could not be written to its file or
+	 *         moved to @p outputUrl. The connection is closed either way.
+	 */
+	bool closeConnection(bool save = true, const std::string & outputUrl = "");
 	/** @return True if a database connection is active. */
 	bool isConnected() const;
 	unsigned long getMemoryUsed() const; // In bytes
@@ -339,7 +343,7 @@ protected:
 	 * instead of getLastWordId(id)).
 	 * @{*/
 	virtual bool connectDatabaseQuery(const std::string & url, bool overwritten = false, bool readOnly = false) = 0;
-	virtual void disconnectDatabaseQuery(bool save = true, const std::string & outputUrl = "") = 0;
+	virtual bool disconnectDatabaseQuery(bool save = true, const std::string & outputUrl = "") = 0; // false if a requested save failed
 	virtual bool isConnectedQuery() const = 0;
 	virtual unsigned long getMemoryUsedQuery() const = 0; // In bytes
 	virtual bool getDatabaseVersionQuery(std::string & version) const = 0;

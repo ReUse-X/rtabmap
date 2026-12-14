@@ -61,7 +61,7 @@ void DBDriver::parseParameters(const ParametersMap & parameters)
 	Parameters::parse(parameters, Parameters::kDbTargetVersion(), _targetVersion);
 }
 
-void DBDriver::closeConnection(bool save, const std::string & outputUrl)
+bool DBDriver::closeConnection(bool save, const std::string & outputUrl)
 {
 	UDEBUG("isRunning=%d", this->isRunning());
 	this->join(true);
@@ -86,9 +86,10 @@ void DBDriver::closeConnection(bool save, const std::string & outputUrl)
 		_trashesMutex.unlock();
 	}
 	_dbSafeAccessMutex.lock();
-	this->disconnectDatabaseQuery(save, outputUrl);
+	bool saved = this->disconnectDatabaseQuery(save, outputUrl);
 	_dbSafeAccessMutex.unlock();
 	UDEBUG("");
+	return saved;
 }
 
 bool DBDriver::openConnection(const std::string & url, bool overwritten, bool readOnly)

@@ -469,8 +469,9 @@ void Rtabmap::init(const std::string & configFile, const std::string & databaseP
 	this->init(param, databasePath, loadDatabaseParameters);
 }
 
-void Rtabmap::close(bool databaseSaved, const std::string & ouputDatabasePath)
+bool Rtabmap::close(bool databaseSaved, const std::string & ouputDatabasePath)
 {
+	bool saved = true;
 	UINFO("databaseSaved=%d", databaseSaved?1:0);
 	_highestHypothesis = std::make_pair(0,0.0f);
 	_loopClosureHypothesis = std::make_pair(0,0.0f);
@@ -534,7 +535,7 @@ void Rtabmap::close(bool databaseSaved, const std::string & ouputDatabasePath)
 			}
 			_memory->saveOptimizedPoses(_optimizedPoses, _lastLocalizationPose);
 		}
-		_memory->close(databaseSaved, true, ouputDatabasePath);
+		saved = _memory->close(databaseSaved, true, ouputDatabasePath);
 		delete _memory;
 		_memory = 0;
 	}
@@ -554,6 +555,7 @@ void Rtabmap::close(bool databaseSaved, const std::string & ouputDatabasePath)
 	_databasePath.clear();
 	parseParameters(Parameters::getDefaultParameters()); // reset to default parameters
 	_parameters.clear();
+	return saved;
 }
 
 void Rtabmap::parseParameters(const ParametersMap & parameters)
