@@ -14,6 +14,12 @@ struct SessionJSON: Codable {
     var dbFilename: String?
     var appVersion: String
     var schemaVersion: Int
+    /// The file name `dbFilename` is being moved to by a save that has not returned yet
+    /// (`ManualPhotoStore.databaseWillMove`). Absent from the file when nil.
+    var movingTo: String? = nil
+    /// The number of the file at `dbFilename` when the move began; a rename keeps it, so the move was made if the
+    /// file at `movingTo` has it. Absent from the file when nil.
+    var movingFileNumber: UInt64? = nil
 }
 
 struct CameraMeta: Codable {

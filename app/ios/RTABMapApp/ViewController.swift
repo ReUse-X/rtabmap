@@ -211,6 +211,12 @@ class ViewController: GLKViewController, ARSessionDelegate, RTABMapObserver, UIP
         
         super.viewDidLoad()
         if host != nil { setDefaultsFromSettingsBundle() } // a host app may not have registered them; must run before the defaults observer below is added
+        do {
+            // Before the screen saves anything: completes a save that was cut short after it had moved the database.
+            try ManualPhotoStore.shared.settleInterruptedMoves()
+        } catch {
+            print("ManualPhotoStore.settleInterruptedMoves failed: \(error)")
+        }
         // Do any additional setup after loading the view.
         
         self.toastLabel.isHidden = true
@@ -1986,6 +1992,12 @@ class ViewController: GLKViewController, ARSessionDelegate, RTABMapObserver, UIP
         let previousState = mState;
         updateState(state: .STATE_PROCESSING);
         
+        do {
+            // The native save moves the database before the photo store is told (recordSavedDB, below).
+            try ManualPhotoStore.shared.databaseWillMove(from: openedDatabasePath?.lastPathComponent ?? RTABMAP_TMP_DB, to: fileName)
+        } catch {
+            print("ManualPhotoStore.databaseWillMove failed: \(error)")
+        }
         DispatchQueue.background(background: {
             self.rtabmap?.save(databasePath: filePath); // save
         }, completion:{

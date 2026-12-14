@@ -75,10 +75,11 @@ final class ManualPhotoStore {
         currentSessionId = nil      // the previous scan's session must not receive the next scan's photos
         try ensureDir(rootURL)
 
-        // Delete any prior folders that point at the same tmp dbFilename (keeps Documents/ tidy).
+        // Delete any prior folders that point at the same tmp dbFilename (keeps Documents/ tidy). One that notes a
+        // move is kept: its photos may be a saved scan's, until `settleInterruptedMoves` has run.
         if let dbFilename = dbFilename {
             for folder in try existingSessionFolders() {
-                if let s = try? readSessionJSON(at: folder), s.dbFilename == dbFilename {
+                if let s = try? readSessionJSON(at: folder), s.dbFilename == dbFilename, s.movingTo == nil {
                     try? fm.removeItem(at: folder)
                 }
             }
@@ -128,11 +129,88 @@ final class ManualPhotoStore {
         let leftBehind = try sessions(naming: newFilename)
         for var entry in try sessions(naming: oldFilename) {
             entry.session.dbFilename = newFilename
+            entry.session.movingTo = nil
+            entry.session.movingFileNumber = nil
             try writeSessionJSON(entry.session, at: entry.folder)
         }
         // Released only once the moved sessions name the file: a stop in between leaves two sessions
         // naming it, never a scan without its photos.
         try releaseNames(leftBehind)
+        try forgetMoves(to: newFilename)
+    }
+
+    /// The scan file `oldFilename` is about to be renamed `newFilename` by a save that tells the store only when it
+    /// has returned (`recordSavedDB`). Until then the sessions naming `oldFilename` note the move and the file's
+    /// number (`movingTo`, `movingFileNumber`), so that a stop in between leaves the photos findable:
+    /// `settleInterruptedMoves` completes the move if the file at `newFilename` is then that same file. Nothing when
+    /// the names are equal, or when there is no file at `oldFilename` (a database in memory, whose save writes a
+    /// file rather than moving one).
+    func databaseWillMove(from oldFilename: String, to newFilename: String) throws {
+        guard oldFilename != newFilename, let number = fileNumber(of: oldFilename) else { return }
+        // A session already noting a move of another file is an earlier scan's, not yet settled: left as it is.
+        for var entry in try sessions(naming: oldFilename)
+        where entry.session.movingFileNumber == nil || entry.session.movingFileNumber == number {
+            entry.session.movingTo = newFilename
+            entry.session.movingFileNumber = number
+            try writeSessionJSON(entry.session, at: entry.folder)
+        }
+    }
+
+    /// Completes the moves `databaseWillMove` noted that were cut short, and forgets the others. A session whose
+    /// file is now at the name it noted takes that name, as `databaseMoved` would have given it, and the other
+    /// sessions naming that file give the name up and keep their photos. Any other session forgets its note; if
+    /// the file it names is gone too, it gives that name up and keeps its photos. Nothing is deleted. Each
+    /// session is settled on its own: one that cannot be written leaves the others settled, and the first error
+    /// is thrown at the end. Call it before the scanner saves anything, at launch.
+    func settleInterruptedMoves() throws {
+        var firstError: Error?
+        var moved: [String: [(folder: URL, session: SessionJSON)]] = [:]    // by the file moved to
+        for folder in try existingSessionFolders() {
+            guard var session = try? readSessionJSON(at: folder), let target = session.movingTo else { continue }
+            if let number = session.movingFileNumber, fileNumber(of: target) == number {
+                moved[target, default: []].append((folder, session))
+                continue
+            }
+            session.movingTo = nil
+            session.movingFileNumber = nil
+            if let named = session.dbFilename, fileNumber(of: named) == nil {
+                session.dbFilename = nil
+            }
+            do { try writeSessionJSON(session, at: folder) } catch { firstError = firstError ?? error }
+        }
+        for (target, entries) in moved {
+            do {
+                let ids = Set(entries.map { $0.session.sessionId })
+                // Listed before the moved sessions take the name, as in `databaseMoved`.
+                let leftBehind = try sessions(naming: target).filter { !ids.contains($0.session.sessionId) }
+                for var entry in entries {
+                    entry.session.dbFilename = target
+                    entry.session.movingTo = nil
+                    entry.session.movingFileNumber = nil
+                    do { try writeSessionJSON(entry.session, at: entry.folder) } catch { firstError = firstError ?? error }
+                }
+                try releaseNames(leftBehind)
+            } catch {
+                firstError = firstError ?? error
+            }
+        }
+        if let firstError { throw firstError }
+    }
+
+    /// Every session that notes a move to `dbFilename` forgets it: the save was made, and the store was told.
+    private func forgetMoves(to dbFilename: String) throws {
+        for folder in try existingSessionFolders() {
+            guard var session = try? readSessionJSON(at: folder), session.movingTo == dbFilename else { continue }
+            session.movingTo = nil
+            session.movingFileNumber = nil
+            try writeSessionJSON(session, at: folder)
+        }
+    }
+
+    /// The number of the file at `filename` in Documents, which a rename keeps; nil when there is none.
+    private func fileNumber(of filename: String) -> UInt64? {
+        let path = documentsURL.appendingPathComponent(filename).path
+        return ((try? fm.attributesOfItem(atPath: path))?[.systemFileNumber] as? NSNumber)?.uint64Value
     }
 
     /// The current session's scan was saved as `filename`. `previous` is the file name the scan had before
@@ -164,6 +242,7 @@ final class ManualPhotoStore {
         }
 
         guard let url = url, var s = current else {
+            // No session moved with the file: a mark `databaseWillMove` left stays for `settleInterruptedMoves`.
             try settleOthers()
             return
         }
@@ -181,6 +260,7 @@ final class ManualPhotoStore {
             try writeSessionJSON(s, at: url)
             try settleOthers()
         }
+        try forgetMoves(to: filename)
     }
 
     /// Clear the current session pointer without deleting files (e.g. after opening a saved DB).
@@ -315,6 +395,8 @@ final class ManualPhotoStore {
     private func releaseNames(_ entries: [(folder: URL, session: SessionJSON)]) throws {
         for var entry in entries {
             entry.session.dbFilename = nil
+            entry.session.movingTo = nil
+            entry.session.movingFileNumber = nil
             try writeSessionJSON(entry.session, at: entry.folder)
         }
     }
