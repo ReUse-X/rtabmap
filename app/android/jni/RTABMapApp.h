@@ -160,7 +160,11 @@ class RTABMapApp : public UEventsHandler {
   void setGPS(const rtabmap::GPS & gps);
   void addEnvSensor(int type, float value);
 
-  bool save(const std::string & databasePath); // false when nothing was written to databasePath
+  // 1: the map was written to databasePath. 0: nothing was, and the map stays in the database it was in.
+  // -1: nothing was; the map was held in memory and could not be written, so what is left of it is what
+  // its database file holds (nothing if it had no file), without what was added since. The map is then
+  // empty: open that file again to show what is left.
+  int save(const std::string & databasePath);
   bool recover(const std::string & from, const std::string & to);
   void cancelProcessing();
   bool exportMesh(

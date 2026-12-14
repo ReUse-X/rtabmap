@@ -34,7 +34,7 @@ void setupCallbacksNative(const void *object, void * classPtr,
 void destroyNativeApplication(const void *object);
 void setScreenRotationNative(const void *object, int displayRotation);
 int openDatabaseNative(const void *object, const char * databasePath, bool databaseInMemory, bool optimize, bool clearDatabase);
-bool saveNative(const void *object, const char * databasePath);
+int saveNative(const void *object, const char * databasePath); // see RTABMapApp::save
 bool recoverNative(const void *object, const char * from, const char * to);
 void cancelProcessingNative(const void * object);
 int postProcessingNative(const void *object, int approach);

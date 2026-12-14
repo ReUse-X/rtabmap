@@ -139,6 +139,17 @@ final class ManualPhotoStore {
         try forgetMoves(to: newFilename)
     }
 
+    /// The scan named `dbFilename` is gone without the user deleting it (a save of a scan held in memory that could
+    /// not write it, when it never had a file). Its sessions give the name up (their `dbFilename` becomes nil) and
+    /// keep their photos, so that a later scan under that name neither deletes nor takes them. Nothing is deleted.
+    func databaseLost(_ dbFilename: String) throws {
+        let lost = try sessions(naming: dbFilename)
+        if lost.contains(where: { $0.session.sessionId == currentSessionId }) {
+            currentSessionId = nil
+        }
+        try releaseNames(lost)
+    }
+
     /// The scan file `oldFilename` is about to be renamed `newFilename` by a save that tells the store only when it
     /// has returned (`recordSavedDB`). Until then the sessions naming `oldFilename` note the move and the file's
     /// number (`movingTo`, `movingFileNumber`), so that a stop in between leaves the photos findable:

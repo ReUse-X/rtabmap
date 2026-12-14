@@ -2006,15 +2006,19 @@ class ViewController: GLKViewController, ARSessionDelegate, RTABMapObserver, UIP
         } catch {
             print("ManualPhotoStore.databaseWillMove failed: \(error)")
         }
-        var saved = false
+        var result = RTABMap.SaveResult.notSaved
         DispatchQueue.background(background: {
-            saved = self.rtabmap?.save(databasePath: filePath) ?? false
+            result = self.rtabmap?.save(databasePath: filePath) ?? .notSaved
         }, completion:{
             // main thread
             indicator.stopAnimating()
             indicator.removeFromSuperview()
-            
-            guard saved else {
+
+            if result == .notSavedChangesLost {
+                self.saveFailedChangesLost(fileName: fileName)
+                return
+            }
+            guard result == .saved else {
                 // Nothing was written under the name: the scan stays where it was, unsaved, and nothing is removed.
                 let alert = UIAlertController(title: "Save Failed", message: String(format: "The scan could not be saved as \"%@\". It is kept, and can be saved again.", fileName), preferredStyle: .alert)
                 alert.addAction(UIAlertAction(title: "OK", style: .default, handler: nil))
@@ -2048,7 +2052,36 @@ class ViewController: GLKViewController, ARSessionDelegate, RTABMapObserver, UIP
             self.updateState(state: self.mDataRecording ? .STATE_WELCOME : previousState)
         })
     }
-    
+
+    /// After a save of a map held in memory that could not be written: what was added since the scan was last
+    /// saved is gone. The scan as last saved, when it has a file, is opened again so that the screen shows what
+    /// is kept; a scan that never had one is gone altogether, but its photos stay on disk.
+    private func saveFailedChangesLost(fileName: String)
+    {
+        let savedScan = openedDatabasePath.flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }
+        if savedScan == nil {
+            do {
+                // The next new scan would otherwise delete them with the temporary database's session.
+                try ManualPhotoStore.shared.databaseLost(RTABMAP_TMP_DB)
+            } catch {
+                print("ManualPhotoStore.databaseLost failed: \(error)")
+            }
+        }
+        let message = savedScan != nil
+            ? String(format: "The scan could not be saved as \"%@\". What was added since it was last saved is lost; the scan as last saved is kept.", fileName)
+            : String(format: "The scan could not be saved as \"%@\" and is lost.", fileName)
+        let alert = UIAlertController(title: "Save Failed", message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in
+            if let savedScan = savedScan {
+                self.openDatabase(fileUrl: savedScan)
+            } else {
+                self.mMapNodes = 0
+                self.updateState(state: .STATE_WELCOME)
+            }
+        })
+        present(alert, animated: true, completion: nil)
+    }
+
     private func addProgressView(_ alertView: UIAlertController) -> UIProgressView
     {
         let progressVC = UIViewController()

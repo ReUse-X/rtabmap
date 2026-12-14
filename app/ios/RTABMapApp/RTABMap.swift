@@ -138,10 +138,25 @@ class RTABMap {
         }
     }
     
-    /// False when the map could not be written to `databasePath`: it then stays in the database it was in.
-    func save(databasePath:String) -> Bool {
-        databasePath.utf8CString.withUnsafeBufferPointer { buffer -> Bool in
-            return saveNative(native_rtabmap, databasePath)
+    /// What a save did with the map.
+    enum SaveResult {
+        /// The map was written to the path.
+        case saved
+        /// Nothing was written to the path: the map stays in the database it was in.
+        case notSaved
+        /// Nothing was written to the path: the map was held in memory and could not be written, so what is
+        /// left of it is what its database file holds (nothing if it had no file), without what was added
+        /// since. The map is empty until that file is opened again.
+        case notSavedChangesLost
+    }
+
+    func save(databasePath:String) -> SaveResult {
+        databasePath.utf8CString.withUnsafeBufferPointer { buffer -> SaveResult in
+            switch saveNative(native_rtabmap, buffer.baseAddress) {
+            case 1: return .saved
+            case -1: return .notSavedChangesLost
+            default: return .notSaved
+            }
         }
     }
     

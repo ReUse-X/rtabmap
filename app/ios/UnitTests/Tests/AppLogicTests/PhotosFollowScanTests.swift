@@ -58,6 +58,29 @@ final class PhotosFollowScanTests: StoreTestCase {
         XCTAssertEqual(relaunched.currentPhotoCount(), 1)
     }
 
+    // MARK: Lost by a save that could not write it
+
+    /// A scan held in memory that never had a file is gone when its save could not write it. Its photos
+    /// must survive the next new scan, which wipes the temporary database's sessions.
+    func testALostScansPhotosSurviveTheNextNewScan() throws {
+        let id = try store.startNewSession(dbFilename: "rtabmap.tmp.db", appVersion: "test")
+        try addPhoto()
+        try store.databaseLost("rtabmap.tmp.db")
+        XCTAssertNil(store.currentSessionId, "the lost scan's session must not take another scan's photos")
+        _ = try store.startNewSession(dbFilename: "rtabmap.tmp.db", appVersion: "test")
+        let kept = try XCTUnwrap(try sessionsOnDisk().first { $0.folder == id })
+        XCTAssertNil(kept.json.dbFilename)
+        XCTAssertEqual(store.photos(in: id).count, 1)
+    }
+
+    func testLosingAScanLeavesOtherScansSessionsAsTheyAre() throws {
+        let other = try makeSession(for: "Kitchen.db", photos: 2)
+        _ = try store.startNewSession(dbFilename: "rtabmap.tmp.db", appVersion: "test")
+        try store.databaseLost("rtabmap.tmp.db")
+        XCTAssertEqual(try sessions(naming: "Kitchen.db").map(\.folder), [other])
+        XCTAssertEqual(store.photos(in: other).count, 2)
+    }
+
     // MARK: Two sessions naming one file, left behind by earlier versions
 
     func testAttachPicksTheNewestOfTwoSessionsNamingOneFile() throws {

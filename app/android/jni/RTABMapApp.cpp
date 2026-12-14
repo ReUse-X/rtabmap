@@ -3280,7 +3280,7 @@ FileSnapshot fileSnapshot(const std::string & path)
 }
 }
 
-bool RTABMapApp::save(const std::string & databasePath)
+int RTABMapApp::save(const std::string & databasePath)
 {
 	LOGI("Saving database to %s", databasePath.c_str());
 	rtabmapThread_->unregisterFromEventsManager();
@@ -3324,19 +3324,29 @@ bool RTABMapApp::save(const std::string & databasePath)
 	std::map<int, rtabmap::Transform> poses = rtabmap_->getLocalOptimizedPoses();
     std::multimap<int, rtabmap::Link> links = rtabmap_->getLocalConstraints();
 	std::string openedPath = rtabmap_->getMemory()?rtabmap_->getMemory()->getDatabaseUrl():"";
+	bool inMemory = rtabmap::Parameters::defaultDbSqlite3InMemory();
+	rtabmap::Parameters::parse(rtabmap_->getParameters(), rtabmap::Parameters::kDbSqlite3InMemory(), inMemory);
 	FileSnapshot before = fileSnapshot(databasePath);
-	rtabmap_->close(true, databasePath);
-	// Saved if the map is now in a file at the path: one is there, and it is not the file that was there
-	// before, unless the map was opened from that path. A database that could not be renamed to the path
-	// keeps the map and is opened again; opening the path would create an empty database there.
+	bool written = rtabmap_->close(true, databasePath);
+	// Saved if the map was written and is now in a file at the path: one is there, and it is not the file
+	// that was there before, unless the map was opened from that path. A database that could not be renamed
+	// to the path keeps the map and is opened again; opening the path would create an empty database there.
 	FileSnapshot after = fileSnapshot(databasePath);
-	bool saved = after.exists && (openedPath == databasePath || !(after == before));
-	if(!saved)
+	bool saved = written && after.exists && (openedPath == databasePath || !(after == before));
+	// A map held in memory (a database without a path is too) that could not be written is gone with its
+	// closed database; what its file holds, if it has one, is all that is left. An empty map in memory takes
+	// its place, which touches no file on a disk that may be full: the caller opens what is left again.
+	bool lost = !saved && !written && (inMemory || openedPath.empty());
+	if(lost)
+	{
+		UERROR("The database held in memory could not be saved to %s; what is left of it is what %s holds", databasePath.c_str(), openedPath.empty()?"no file":openedPath.c_str());
+	}
+	else if(!saved)
 	{
 		UERROR("The database was not saved to %s; it stays %s", databasePath.c_str(), openedPath.c_str());
 	}
-	rtabmap_->init(getRtabmapParameters(), saved?(dataRecorderMode_?"":databasePath):openedPath);
-	if(saved && dataRecorderMode_)
+	rtabmap_->init(getRtabmapParameters(), saved?(dataRecorderMode_?"":databasePath):(lost?"":openedPath));
+	if((saved && dataRecorderMode_) || lost)
 	{
 		clearSceneOnNextRender_ = true;
 	}
@@ -3344,7 +3354,7 @@ bool RTABMapApp::save(const std::string & databasePath)
     {
         rtabmap_->setOptimizedPoses(poses, links);
     }
-	return saved;
+	return saved ? 1 : (lost ? -1 : 0);
 }
 
 bool RTABMapApp::recover(const std::string & from, const std::string & to)
