@@ -325,26 +325,34 @@ ImageNative getPreviewImageNative(const char * databasePath)
     ImageNative imageNative;
     imageNative.data = 0;
     imageNative.objectPtr = 0;
-    rtabmap::DBDriverSqlite3 driver;
-    if(driver.openConnection(databasePath))
+    try
     {
-        cv::Mat image = driver.loadPreviewImage();
-        if(image.empty())
+        rtabmap::DBDriverSqlite3 driver;
+        cv::Mat image;
+        if(driver.openConnection(databasePath))
         {
-            return imageNative;
+            image = driver.loadPreviewImage();
         }
-        cv::Mat * imagePtr = new cv::Mat();
-        // We should add alpha channel
-        cv::cvtColor(image, *imagePtr, cv::COLOR_BGR2BGRA);
-        std::vector<cv::Mat> channels;
-        cv::split(*imagePtr, channels);
-        channels.back() = cv::Scalar(255);
-        cv::merge(channels, *imagePtr);
-        imageNative.objectPtr = imagePtr;
-        imageNative.data = imagePtr->data;
-        imageNative.width = imagePtr->cols;
-        imageNative.height = imagePtr->rows;
-        imageNative.channels = imagePtr->channels();
+        if(!image.empty())
+        {
+            // We should add alpha channel
+            cv::Mat bgra;
+            cv::cvtColor(image, bgra, cv::COLOR_BGR2BGRA);
+            std::vector<cv::Mat> channels;
+            cv::split(bgra, channels);
+            channels.back() = cv::Scalar(255);
+            cv::merge(channels, bgra);
+            cv::Mat * imagePtr = new cv::Mat(bgra);
+            imageNative.objectPtr = imagePtr;
+            imageNative.data = imagePtr->data;
+            imageNative.width = imagePtr->cols;
+            imageNative.height = imagePtr->rows;
+            imageNative.channels = imagePtr->channels();
+        }
+    }
+    catch(const std::exception & e) // the driver throws on a file that is not a database, or a damaged one
+    {
+        UERROR("No preview of \"%s\": %s", databasePath, e.what());
     }
     return imageNative;
 }
