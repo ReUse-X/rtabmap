@@ -1445,14 +1445,24 @@ class ViewController: GLKViewController, ARSessionDelegate, RTABMapObserver, UIP
     /// "Close Scanner" in the menu, when a host is set.
     private func requestClose() {
         guard canTearDown else { return }
-        guard mUnsavedRecording, mMapNodes > 0 else { closeForHost(); return } // with no nodes there is nothing to save
+        guard hasUnsavedRecording else { closeForHost(); return }
+        askToDiscardRecording(discardTitle: "Close Without Saving") { self.closeForHost() }
+    }
+    
+    /// Whether the open map has something that was recorded since it was last saved.
+    private var hasUnsavedRecording: Bool {
+        return mUnsavedRecording && mMapNodes > 0 // with no nodes there is nothing to save
+    }
+    
+    /// Asks before what was recorded since the last save is discarded; `discard` runs only if the user says so.
+    private func askToDiscardRecording(discardTitle: String, discard: @escaping () -> Void) {
         let alert = UIAlertController(title: "Scan Not Saved",
                                       message: "This scan has changes that are not saved.",
                                       preferredStyle: .alert)
-        if mState != .STATE_CAMERA { // with the camera on, the scan is saved from the menu after stopping it
+        if mState != .STATE_CAMERA && mState != .STATE_MAPPING { // with the camera on, the scan is saved from the menu after stopping it
             alert.addAction(UIAlertAction(title: "Save", style: .default) { _ in self.save() })
         }
-        alert.addAction(UIAlertAction(title: "Close Without Saving", style: .destructive) { _ in self.closeForHost() })
+        alert.addAction(UIAlertAction(title: discardTitle, style: .destructive) { _ in discard() })
         alert.addAction(UIAlertAction(title: "Cancel", style: .cancel, handler: nil))
         present(alert, animated: true)
     }
@@ -1747,12 +1757,22 @@ class ViewController: GLKViewController, ARSessionDelegate, RTABMapObserver, UIP
         startCamera();
     }
     
-    func newScan(dataRecordingMode: Bool = false)
+    /// Asks first if that would discard something recorded and not saved, unless `discardRecording` is true.
+    func newScan(dataRecordingMode: Bool = false, discardRecording: Bool = false)
     {
         let tmpDatabase = self.getDocumentDirectory().appendingPathComponent(self.RTABMAP_TMP_DB)
         let offersRecovery = !(self.mState == State.STATE_CAMERA || self.mState == State.STATE_MAPPING) &&
             FileManager.default.fileExists(atPath: tmpDatabase.path) &&
             tmpDatabase.fileSize > 1024*1024 // > 1MB
+        // A new recording is in the temporary database, which the recovery below asks about. What was added to an
+        // opened scan is nowhere else.
+        if !discardRecording && hasUnsavedRecording && !(offersRecovery && openedDatabasePath == nil)
+        {
+            askToDiscardRecording(discardTitle: "Continue Without Saving") {
+                self.newScan(dataRecordingMode: dataRecordingMode, discardRecording: true)
+            }
+            return
+        }
         
         print("databases.size() = \(databases.size())")
         if(host == nil && databases.count >= 10 && !mReviewRequested && self.depthSupported)
@@ -1775,7 +1795,7 @@ class ViewController: GLKViewController, ARSessionDelegate, RTABMapObserver, UIP
                         print("Could not clear tmp database: \(error)")
                     }
                     ManualPhotoStore.shared.deleteSession(for: self.RTABMAP_TMP_DB)
-                    self.newScan(dataRecordingMode: dataRecordingMode)
+                    self.newScan(dataRecordingMode: dataRecordingMode, discardRecording: true)
                 }
                 alert.addAction(alertActionNo)
                 let alertActionCancel = UIAlertAction(title: "Cancel", style: .cancel) {
@@ -2818,7 +2838,12 @@ class ViewController: GLKViewController, ARSessionDelegate, RTABMapObserver, UIP
         
 
         let selectAction = UIAlertAction(title: "Select", style: .default) { (action) in
-            self.openDatabase(fileUrl: self.databases[self.currentDatabaseIndex])
+            let selected = self.databases[self.currentDatabaseIndex]
+            if self.hasUnsavedRecording {
+                self.askToDiscardRecording(discardTitle: "Continue Without Saving") { self.openDatabase(fileUrl: selected) }
+            } else {
+                self.openDatabase(fileUrl: selected)
+            }
         }
         
         let cancelAction = UIAlertAction(title: "Cancel", style: .cancel, handler: nil)
