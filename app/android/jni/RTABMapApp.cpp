@@ -418,10 +418,10 @@ int RTABMapApp::openDatabase(const std::string & databasePath, bool databaseInMe
 	{
 		restartThread = rtabmapThread_->isRunning();
 
+		rtabmap_ = 0; // deleted with its thread
 		rtabmapThread_->close(false);
 		delete rtabmapThread_;
 		rtabmapThread_ = 0;
-		rtabmap_ = 0;
 	}
     
     totalPoints_ = 0;
@@ -529,25 +529,20 @@ int RTABMapApp::openDatabase(const std::string & databasePath, bool databaseInMe
 
 	//Rtabmap
 	mapToOdom_.setIdentity();
-	rtabmap_ = new rtabmap::Rtabmap();
+	// Other threads use the map without waiting for this opening (when a setting changes, for example), so they
+	// get it in rtabmap_ only once it is loaded: until init() is done it has no memory.
+	rtabmap::Rtabmap * openedMap = new rtabmap::Rtabmap();
 	rtabmap::ParametersMap parameters = getRtabmapParameters();
 
     parameters.insert(rtabmap::ParametersPair(rtabmap::Parameters::kDbSqlite3InMemory(), uBool2Str(databaseInMemory && !dataRecorderMode_)));
 	LOGI("Initializing database...");
-	rtabmap_->init(parameters, databasePath);
-	rtabmapThread_ = new rtabmap::RtabmapThread(rtabmap_);
-	if(parameters.find(rtabmap::Parameters::kRtabmapDetectionRate()) != parameters.end())
-	{
-		rtabmapThread_->setDetectorRate(uStr2Float(parameters.at(rtabmap::Parameters::kRtabmapDetectionRate())));
-	}
-
-	// Generate all meshes
+	openedMap->init(parameters, databasePath);
 	std::map<int, rtabmap::Signature> signatures;
 	std::map<int, rtabmap::Transform> poses;
 	std::multimap<int, rtabmap::Link> links;
 	LOGI("Loading full map from database...");
 	UEventsManager::post(new rtabmap::RtabmapEventInit(rtabmap::RtabmapEventInit::kInfo, "Loading data from database..."));
-	rtabmap_->getGraph(
+	openedMap->getGraph(
 			poses,
 			links,
 			true,
@@ -558,6 +553,14 @@ int RTABMapApp::openDatabase(const std::string & databasePath, bool databaseInMe
 			true,
 			true);
 
+	rtabmap_ = openedMap;
+	rtabmapThread_ = new rtabmap::RtabmapThread(rtabmap_);
+	if(parameters.find(rtabmap::Parameters::kRtabmapDetectionRate()) != parameters.end())
+	{
+		rtabmapThread_->setDetectorRate(uStr2Float(parameters.at(rtabmap::Parameters::kRtabmapDetectionRate())));
+	}
+
+	// Generate all meshes
 	if(signatures.size() && poses.empty())
 	{
 		LOGE("Failed to optimize the graph!");
