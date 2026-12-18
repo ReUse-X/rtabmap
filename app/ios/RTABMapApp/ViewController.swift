@@ -1749,6 +1749,11 @@ class ViewController: GLKViewController, ARSessionDelegate, RTABMapObserver, UIP
     
     func newScan(dataRecordingMode: Bool = false)
     {
+        let tmpDatabase = self.getDocumentDirectory().appendingPathComponent(self.RTABMAP_TMP_DB)
+        let offersRecovery = !(self.mState == State.STATE_CAMERA || self.mState == State.STATE_MAPPING) &&
+            FileManager.default.fileExists(atPath: tmpDatabase.path) &&
+            tmpDatabase.fileSize > 1024*1024 // > 1MB
+        
         print("databases.size() = \(databases.size())")
         if(host == nil && databases.count >= 10 && !mReviewRequested && self.depthSupported)
         {
@@ -1756,17 +1761,7 @@ class ViewController: GLKViewController, ARSessionDelegate, RTABMapObserver, UIP
             mReviewRequested = true
         }
         
-        if(mState == State.STATE_VISUALIZING)
-        {
-            closeVisualization()
-        }
-        
-        mMapNodes = 0;
-        self.openedDatabasePath = nil
-        let tmpDatabase = self.getDocumentDirectory().appendingPathComponent(self.RTABMAP_TMP_DB)
-        if(!(self.mState == State.STATE_CAMERA || self.mState == State.STATE_MAPPING) &&
-           FileManager.default.fileExists(atPath: tmpDatabase.path) &&
-           tmpDatabase.fileSize > 1024*1024) // > 1MB
+        if(offersRecovery)
         {
             dismiss(animated: true, completion: {
                 let msg = "The previous session (\(tmpDatabase.fileSizeString)) was not correctly saved, do you want to recover it?"
@@ -1791,6 +1786,10 @@ class ViewController: GLKViewController, ARSessionDelegate, RTABMapObserver, UIP
                 let alertActionYes = UIAlertAction(title: "Yes", style: .default) {
                     (UIAlertAction2) -> Void in
 
+                    if self.openedDatabasePath == nil
+                    {
+                        self.mMapNodes = 0 // the open map may be the one being recovered: it must not be saved meanwhile
+                    }
                     let fileName = Date().getFormattedDate(format: "yyMMdd-HHmmss") + ".db"
                     let outputDbPath = self.getDocumentDirectory().appendingPathComponent(fileName).path
                     
@@ -1875,6 +1874,13 @@ class ViewController: GLKViewController, ARSessionDelegate, RTABMapObserver, UIP
         }
         else
         {
+            if(mState == State.STATE_VISUALIZING)
+            {
+                closeVisualization()
+            }
+            mMapNodes = 0;
+            self.openedDatabasePath = nil
+            
             let inMemory = UserDefaults.standard.bool(forKey: "DatabaseInMemory") && !dataRecordingMode
             mDataRecording = dataRecordingMode
             self.rtabmap!.setDataRecorderMode(enabled: dataRecordingMode)
