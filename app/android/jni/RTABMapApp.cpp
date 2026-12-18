@@ -458,26 +458,53 @@ int RTABMapApp::openDatabase(const std::string & databasePath, bool databaseInMe
 	std::vector<std::vector<Eigen::Vector2f> > texCoords;
 #endif
 	cv::Mat textures;
-	if(!databasePath.empty() && UFile::exists(databasePath) && !clearDatabase)
+	const bool openingFile = !databasePath.empty() && UFile::exists(databasePath) && !clearDatabase;
+	bool unreadable = false; // the file cannot be opened as a database, or what it holds cannot be read
+	if(openingFile)
 	{
 		UEventsManager::post(new rtabmap::RtabmapEventInit(rtabmap::RtabmapEventInit::kInfo, "Loading optimized cloud/mesh..."));
 		rtabmap::DBDriver * driver = rtabmap::DBDriver::create();
-		if(driver->openConnection(databasePath))
+		try
 		{
-			cloudMat = driver->loadOptimizedMesh(&polygons, &texCoords, &textures);
+			if(driver->openConnection(databasePath))
+			{
+				cloudMat = driver->loadOptimizedMesh(&polygons, &texCoords, &textures);
+			}
+			else
+			{
+				unreadable = true; // made by a more recent version
+			}
+		}
+		catch(const std::exception & e) // the driver throws on any error of the database
+		{
+			LOGE("Open: cannot read \"%s\": %s", databasePath.c_str(), e.what());
+			unreadable = true;
+		}
+		delete driver;
+		if(!unreadable)
+		{
 			if(!cloudMat.empty())
 			{
 				LOGI("Open: Found optimized mesh! Visualizing it.");
-				optTextureMesh_ = rtabmap::util3d::assembleTextureMesh(cloudMat, polygons, texCoords, textures, true);
-                optMesh_ = rtabmap::Mesh();
-                if(textures.rows > 4096) // Limitation iOS, just for rendering on device
-                {
-                    cv::resize(textures, optTexture_, cv::Size(4096, 4096), 0.0f, 0.0f, cv::INTER_AREA);
-                }
-                else {
-                    optTexture_ = textures;
-                }
-                if(!optTexture_.empty())
+				try
+				{
+					optTextureMesh_ = rtabmap::util3d::assembleTextureMesh(cloudMat, polygons, texCoords, textures, true);
+					if(textures.rows > 4096) // Limitation iOS, just for rendering on device
+					{
+						cv::resize(textures, optTexture_, cv::Size(4096, 4096), 0.0f, 0.0f, cv::INTER_AREA);
+					}
+					else {
+						optTexture_ = textures;
+					}
+				}
+				catch(const std::exception & e) // its parts do not fit together: the map is opened without it
+				{
+					LOGE("Open: the optimized mesh cannot be shown: %s", e.what());
+					optTextureMesh_.reset(new pcl::TextureMesh);
+					optTexture_ = cv::Mat();
+				}
+				optMesh_ = rtabmap::Mesh();
+				if(!optTexture_.empty())
 				{
 					LOGI("Open: Texture mesh: %dx%d.", optTexture_.cols, optTexture_.rows);
 					status=3;
@@ -497,7 +524,6 @@ int RTABMapApp::openDatabase(const std::string & databasePath, bool databaseInMe
 			{
 				LOGI("Open: No optimized mesh found.");
 			}
-			delete driver;
 		}
 	}
 
@@ -535,24 +561,51 @@ int RTABMapApp::openDatabase(const std::string & databasePath, bool databaseInMe
 	rtabmap::ParametersMap parameters = getRtabmapParameters();
 
     parameters.insert(rtabmap::ParametersPair(rtabmap::Parameters::kDbSqlite3InMemory(), uBool2Str(databaseInMemory && !dataRecorderMode_)));
-	LOGI("Initializing database...");
-	openedMap->init(parameters, databasePath);
 	std::map<int, rtabmap::Signature> signatures;
 	std::map<int, rtabmap::Transform> poses;
 	std::multimap<int, rtabmap::Link> links;
-	LOGI("Loading full map from database...");
-	UEventsManager::post(new rtabmap::RtabmapEventInit(rtabmap::RtabmapEventInit::kInfo, "Loading data from database..."));
-	openedMap->getGraph(
-			poses,
-			links,
-			true,
-			false, // Make sure poses are the same than optimized mesh (in case we switched RGBD/OptimizedFromGraphEnd)
-			&signatures,
-			true,
-			true,
-			true,
-			true);
-
+	if(!unreadable)
+	{
+		try
+		{
+			LOGI("Initializing database...");
+			openedMap->init(parameters, databasePath);
+			LOGI("Loading full map from database...");
+			UEventsManager::post(new rtabmap::RtabmapEventInit(rtabmap::RtabmapEventInit::kInfo, "Loading data from database..."));
+			openedMap->getGraph(
+					poses,
+					links,
+					true,
+					false, // Make sure poses are the same than optimized mesh (in case we switched RGBD/OptimizedFromGraphEnd)
+					&signatures,
+					true,
+					true,
+					true,
+					true);
+		}
+		catch(const std::exception & e)
+		{
+			if(!openingFile)
+			{
+				throw; // a new database that cannot be created
+			}
+			LOGE("Open: cannot load \"%s\": %s", databasePath.c_str(), e.what());
+			unreadable = true;
+		}
+	}
+	if(unreadable)
+	{
+		// Closed without saving: a database held in memory would be written over the file, with only what could
+		// be read of it. An empty map without a file takes its place, so nothing can reach the file later either.
+		openedMap->close(false);
+		delete openedMap;
+		openedMap = new rtabmap::Rtabmap();
+		openedMap->init(parameters, "");
+		signatures.clear();
+		poses.clear();
+		links.clear();
+		status = -3;
+	}
 	rtabmap_ = openedMap;
 	rtabmapThread_ = new rtabmap::RtabmapThread(rtabmap_);
 	if(parameters.find(rtabmap::Parameters::kRtabmapDetectionRate()) != parameters.end())
@@ -857,6 +910,15 @@ int RTABMapApp::openDatabase(const std::string & databasePath, bool databaseInMe
 	if(poses.empty() || status>0)
 	{
 		openingDatabase_ = false;
+	}
+	if(status == -3)
+	{
+		// the mesh saved in the file may be shown already
+		visualizingMesh_ = false;
+		exportedMeshUpdated_ = false;
+		optTextureMesh_.reset(new pcl::TextureMesh);
+		optMesh_ = rtabmap::Mesh();
+		optTexture_ = cv::Mat();
 	}
 
 	clearSceneOnNextRender_ = status<=0;

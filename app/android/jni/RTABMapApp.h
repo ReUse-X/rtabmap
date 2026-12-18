@@ -79,6 +79,10 @@ class RTABMapApp : public UEventsHandler {
 
   void setScreenRotation(int displayRotation, int cameraRotation);
 
+  // Returns 0 when the map is open, 1 to 3 when it is and its saved cloud (1), mesh (2) or textured mesh (3) is
+  // shown, -1 when it is but its graph could not be optimized, -2 when it is but memory ran out while its meshes
+  // were made. -3: the file could not be read as a map; it is left as it was, and an empty map without a file is
+  // open instead.
   int openDatabase(const std::string & databasePath, bool databaseInMemory, bool optimize, bool clearDatabase);
 
   bool isBuiltWith(int cameraDriver) const;

@@ -2430,6 +2430,16 @@ class ViewController: GLKViewController, ARSessionDelegate, RTABMapObserver, UIP
                 self.dismiss(animated: true)
                 self.showToast(message: "Failed to open database: Out of memory! Try again after lowering Point Cloud Density in Settings.", seconds: 4)
             }
+            else if(status == -3) {
+                // Nothing is open now, and nothing may be saved or have photos added under this file's name.
+                self.openedDatabasePath = nil
+                self.mMapNodes = 0
+                ManualPhotoStore.shared.detach()
+                self.updateState(state: .STATE_WELCOME)
+                let alert = UIAlertController(title: "Scan Not Opened", message: String(format: "\"%@\" could not be opened. The file has not been changed. Restart the app and try again. If it still cannot be opened, it may be damaged, or made by a more recent version of the app.", fileName), preferredStyle: .alert)
+                alert.addAction(UIAlertAction(title: "OK", style: .default, handler: nil))
+                self.dismiss(animated: true) { self.present(alert, animated: true) }
+            }
             else {
                 if(status >= 1 && status<=3) {
                     self.visualizationType = status-1;

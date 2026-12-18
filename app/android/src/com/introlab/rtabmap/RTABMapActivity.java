@@ -3783,6 +3783,15 @@ public class RTABMapActivity extends FragmentActivity implements OnClickListener
 							d.setCanceledOnTouchOutside(false);
 							d.show();
 						}
+						else if(status == -3)
+						{
+							// Nothing is open now, and nothing may be saved under this file's name.
+							mOpenedDatabasePath = "";
+							mMapNodes = 0;
+							updateState(State.STATE_WELCOME);
+							mProgressDialog.dismiss();
+							mToast.makeText(getActivity(), String.format("\"%s\" could not be opened. Restart the app and try again. If it still cannot be opened, it may be damaged, or made by a more recent version of the app.", fileName), mToast.LENGTH_LONG).show();
+						}
 						else
 						{
 							if(status >= 1 && status<=3)
